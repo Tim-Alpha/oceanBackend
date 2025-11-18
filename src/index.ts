@@ -19,9 +19,10 @@ app.get('/api/v1/health', (req: Request, res: Response) => {
   });
 });
 
-// File serve API - serves apps from miniAppsStore
+// File serve API - returns apps with external asset URLs
 app.get('/api/v1/store/apps', (req: Request, res: Response) => {
   const appsStorePath = path.join(__dirname, '..', 'miniAppsStore');
+  const ASSETS_BASE_URL = 'https://assets.socialverseapp.com';
   
   try {
     // Check if directory exists
@@ -51,12 +52,15 @@ app.get('/api/v1/store/apps', (req: Request, res: Response) => {
           const appPath = path.join(appsStorePath, appDir);
           const files = fs.readdirSync(appPath);
           
+          // Map files to external asset URLs
+          const fileUrls = files.map(file => ({
+            name: file,
+            url: `${ASSETS_BASE_URL}/${file}`
+          }));
+          
           apps.push({
             ...manifest,
-            files: files.map(file => ({
-              name: file,
-              url: `/api/v1/store/apps/${appDir}/${file}`
-            }))
+            files: fileUrls
           });
         } catch (error) {
           console.error(`Error reading manifest for ${appDir}:`, error);
@@ -70,56 +74,6 @@ app.get('/api/v1/store/apps', (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error('Error reading apps store:', error);
-    res.status(500).json({
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    });
-  }
-});
-
-// Serve individual files from miniAppsStore
-app.get('/api/v1/store/apps/:appId/:filename', (req: Request, res: Response) => {
-  const { appId, filename } = req.params;
-  const filePath = path.join(__dirname, '..', 'miniAppsStore', appId, filename);
-
-  try {
-    // Security check: prevent directory traversal
-    const resolvedPath = path.resolve(filePath);
-    const appsStorePath = path.resolve(__dirname, '..', 'miniAppsStore');
-    
-    if (!resolvedPath.startsWith(appsStorePath)) {
-      return res.status(403).json({
-        error: 'Access denied'
-      });
-    }
-
-    // Check if file exists
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({
-        error: 'File not found'
-      });
-    }
-
-    // Determine content type based on file extension
-    const ext = path.extname(filename).toLowerCase();
-    const contentTypes: { [key: string]: string } = {
-      '.js': 'application/javascript',
-      '.json': 'application/json',
-      '.html': 'text/html',
-      '.css': 'text/css',
-      '.png': 'image/png',
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.svg': 'image/svg+xml'
-    };
-
-    const contentType = contentTypes[ext] || 'application/octet-stream';
-    res.setHeader('Content-Type', contentType);
-    
-    // Send file
-    res.sendFile(filePath);
-  } catch (error) {
-    console.error('Error serving file:', error);
     res.status(500).json({
       error: 'Internal server error',
       message: error instanceof Error ? error.message : 'Unknown error'
